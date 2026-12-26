@@ -156,4 +156,41 @@ final class OrderImportTest extends TestCase
         self::assertTrue($report->isClean(), $report->summary());
         self::assertSame(['A', 'B'], $report->fetched->repeated);
     }
+
+    public function testTwoLegitimateRevisionsOfOneOrderUseCompositeIds(): void
+    {
+        $pages = [
+            [['id' => 'A', 'revision' => 1], ['id' => 'B', 'revision' => 1]],
+            [['id' => 'A', 'revision' => 2]],
+        ];
+        $keyOf = static fn (array $order): string => $order['id'] . ':v' . $order['revision'];
+        $seen = [];
+
+        $report = SyncScenario::fromPages(
+            $pages,
+            idOf: $keyOf,
+            expected: ['A:v1', 'A:v2', 'B:v1'],
+        )->run(
+            static function (array $page) use ($keyOf, &$seen): array {
+                $saved = [];
+                $sent = [];
+                foreach ($page as $order) {
+                    $key = $keyOf($order);
+                    if (isset($seen[$key])) {
+                        continue;
+                    }
+                    $seen[$key] = true;
+                    $saved[] = $key;
+                    $sent[] = $key;
+                }
+
+                return ['saved' => $saved, 'effects' => ['receipt' => $sent]];
+            },
+            replayAfter: [1],
+            channels: ['receipt'],
+        );
+
+        self::assertTrue($report->isClean(), $report->summary());
+        self::assertSame(['A:v1', 'B:v1'], $report->fetched->repeated);
+    }
 }
