@@ -39,6 +39,20 @@ final class SyncTest extends TestCase
         self::assertTrue($report->isClean());
     }
 
+    public function testReplayingAnEmptyPageStillCallsTheHandler(): void
+    {
+        $calls = [];
+        $report = SyncScenario::fromPages([['A'], [], ['B']])
+            ->run(static function (array $page) use (&$calls): array {
+                $calls[] = $page;
+
+                return ['saved' => $page];
+            }, replayAfter: [2]);
+
+        self::assertSame([['A'], [], [], ['B']], $calls);
+        self::assertTrue($report->isClean(), $report->summary());
+    }
+
     public function testMissingSourceAndUnexpectedDestinationAreSeparate(): void
     {
         $report = SyncScenario::fromPages([['A'], ['C']], expected: ['A', 'B', 'C'])
